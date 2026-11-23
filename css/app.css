@@ -1158,3 +1158,12 @@ body.fijo{position:fixed;left:0;right:0;overflow:hidden}
   .cj-hoy{max-width:360px}
 }
 @media (hover:hover) and (pointer:fine){ .cmpr:hover b,.pc:hover b{color:var(--accent-strong)} .cj-lnk:hover{text-decoration:underline} }
+
+/* Plan: lo que traes del mes anterior y los compromisos del mes */
+.pp-trae{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;padding:10px 12px;border-radius:14px;background:var(--field);font-size:var(--t-sec);color:var(--ink2)}
+.pp-trae b{font-size:var(--t-name);color:var(--ink);font-variant-numeric:tabular-nums}
+.pp-trae.neg{background:color-mix(in srgb,#f5b027 16%,transparent)}
+.pp-trae.neg b,.pp-big.neg,.pp-row em.comp{color:#b7791f}
+:root:not([data-theme="light"]) :is(.pp-trae.neg b,.pp-big.neg,.pp-row em.comp){color:#ffd27a}
+.pp-formula{margin-top:4px}
+.pp-reparto i.comp,.pp-ley i.comp{background:#f5b027}

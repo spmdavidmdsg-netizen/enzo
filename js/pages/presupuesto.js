@@ -38,6 +38,39 @@ const nombreMes = k => { const [y, m] = k.split('-').map(Number); return `${cap(
 const mover = (k, d) => { const [y, m] = k.split('-').map(Number), x = new Date(y, m - 1 + d, 1); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); };
 const delMes = (s, k) => s.partidas.filter(p => p.mes === k).sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0) || String(a.nombre).localeCompare(String(b.nombre)));
 
+/* ---------- lo que traes del mes anterior (Plan y Caja dicen lo mismo) ----------
+   Si el mes anterior ya tiene cierre, se usa lo real: lo que hay en tus cuentas o, si no lo anotaste, el "Deberías tener".
+   Si no: el próximo mes empieza con tu "Tienes hoy" y cada mes siguiente con lo que terminó el anterior según su plan.
+   El mes actual y los pasados empiezan con su "Tenías al empezar" del Cierre. */
+const pagoDe = (c, k) => num((c.pagos || {})[k]);
+const comDe = (s, k) => s.compromisos.filter(c => pagoDe(c, k) > 0);
+function totMes(s, k, conReal) {
+  const ps = delMes(s, k), v = p => conReal && tieneReal(p) ? num(p.real) : num(p.monto);
+  return { ing: ps.filter(p => p.tipo === 'ingreso').reduce((t, p) => t + v(p), 0), gas: ps.filter(p => p.tipo === 'gasto').reduce((t, p) => t + v(p), 0), com: comDe(s, k).reduce((t, c) => t + pagoDe(c, k), 0) };
+}
+const vacio = v => v === '' || v == null;
+function finReal(s, k) {
+  const m = s.meses.find(x => x.id === k); if (!m) return null;
+  if (!vacio(m.final)) return num(m.final);
+  if (!vacio(m.inicial)) { const t = totMes(s, k, true); return num(m.inicial) + t.ing - t.gas - t.com; }
+  return null;
+}
+export function traes(s, k, prof = 0) {
+  if (prof > 36) return null;
+  const sig = mover(hoyMes(), 1), prev = mover(k, -1), mesAnt = MESES[Number(prev.split('-')[1]) - 1];
+  const r = finReal(s, prev);
+  if (k <= hoyMes()) {
+    const m = s.meses.find(x => x.id === k);
+    if (m && !vacio(m.inicial)) return { v: num(m.inicial), txt: 'Empezaste el mes con' };
+    return r === null ? null : { v: r, txt: r < 0 ? `Arrastras de ${mesAnt}` : `Traes de ${mesAnt}` };
+  }
+  if (r !== null) return { v: r, txt: r < 0 ? `Arrastras de ${mesAnt}` : `Traes de ${mesAnt}` };
+  if (k === sig) { const c = s.config.find(x => x.id === 'cajaHoy'); return c && !vacio(c.valor) ? { v: num(c.valor), txt: 'Empiezas con · lo que tienes hoy' } : null; }
+  const t = traes(s, prev, prof + 1); if (!t) return null;
+  const x = totMes(s, prev, false), v = t.v + x.ing - x.gas - x.com;
+  return { v, txt: v < 0 ? `Arrastras de ${mesAnt}` : `Traes de ${mesAnt}` };
+}
+
 /* ---------- vista ---------- */
 export const pausarRender = () => !!document.activeElement?.closest?.('.pp-cierre,.pp-caja');
 export function render(ctx) {
@@ -49,7 +82,7 @@ export function render(ctx) {
   const cab = `<div class="r-head st"><h1>${nombreMes(ui.mes)}</h1>
       <div class="daynav"><button class="icon" data-pmes="-1" aria-label="Mes anterior"><svg viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg></button><button class="icon" data-pmes="1" aria-label="Mes siguiente"><svg viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg></button></div></div>
     ${seg}`;
-  if (!ps.length) {
+  if (!ps.length && !comDe(s, ui.mes).length) {
     const ant = delMes(s, mover(ui.mes, -1));
     return `<div class="pp">${cab}<p class="empty st" style="--i:2">Sin partidas en ${nombreMes(ui.mes).toLowerCase()}. Agrega tus ingresos y gastos con el círculo.</p>
       ${ant.length ? `<button class="btn sm glass st" style="--i:3;margin-top:12px" data-copiar-ant>Copiar el plan de ${MESES[Number(mover(ui.mes, -1).split('-')[1]) - 1]}</button>` : ''}</div>`;
@@ -65,14 +98,21 @@ function fila(s, p) {
 
 function plan(s, ps) {
   const ing = ps.filter(p => p.tipo === 'ingreso'), gas = ps.filter(p => p.tipo === 'gasto');
-  const tIng = ing.reduce((t, p) => t + num(p.monto), 0), tGas = gas.reduce((t, p) => t + num(p.monto), 0), libre = tIng - tGas;
+  const tIng = ing.reduce((t, p) => t + num(p.monto), 0), tGas = gas.reduce((t, p) => t + num(p.monto), 0);
+  const coms = comDe(s, ui.mes), tCom = coms.reduce((t, c) => t + pagoDe(c, ui.mes), 0), tr = traes(s, ui.mes);
+  const libre = (tr ? tr.v : 0) + tIng - tGas - tCom;
   const exactos = gas.filter(p => p.modo !== 'estimado').reduce((t, p) => t + num(p.monto), 0);
   /* por categoría, en el orden de tus categorías */
   const grupos = categorias(s).map(c => ({ c, ps: gas.filter(p => cat(s, p.categoria).k === c.k) })).filter(g => g.ps.length)
     .map(g => ({ ...g, t: g.ps.reduce((t, p) => t + num(p.monto), 0) }));
-  const base = Math.max(tIng, tGas) || 1;
-  const reparto = grupos.map(g => `<i style="flex:${g.t / base};background:${g.c.color}" title="${esc(g.c.l)}: ${dinero(g.t)}"></i>`).join('') + (libre > 0 ? `<i class="libre" style="flex:${libre / base}" title="Libre: ${dinero(libre)}"></i>` : '');
-  const leyenda = grupos.map(g => `<span><i style="background:${g.c.color}"></i>${esc(g.c.l)}</span>`).join('') + (libre > 0 ? '<span><i class="libre"></i>Libre</span>' : '');
+  const base = Math.max(tIng + Math.max(0, tr ? tr.v : 0), tGas + tCom) || 1;
+  const reparto = grupos.map(g => `<i style="flex:${g.t / base};background:${g.c.color}" title="${esc(g.c.l)}: ${dinero(g.t)}"></i>`).join('')
+    + (tCom ? `<i class="comp" style="flex:${tCom / base}" title="Compromisos: ${dinero(tCom)}"></i>` : '')
+    + (libre > 0 ? `<i class="libre" style="flex:${libre / base}" title="Libre: ${dinero(libre)}"></i>` : '');
+  const leyenda = grupos.map(g => `<span><i style="background:${g.c.color}"></i>${esc(g.c.l)}</span>`).join('') + (tCom ? '<span><i class="comp"></i>Compromisos</span>' : '') + (libre > 0 ? '<span><i class="libre"></i>Libre</span>' : '');
+  const formula = tr || tCom ? `<p class="note pp-formula">${tr ? `${dinero(tr.v)} que ${tr.v < 0 ? 'arrastras' : 'traes'} + ` : ''}${dinero(tIng)} − ${dinero(tGas)} gastos${tCom ? ` − ${dinero(tCom)} compromisos` : ''}</p>` : '';
+  const filaCom = c => { const ms = Object.keys(c.pagos || {}).filter(k => pagoDe(c, k) > 0).sort(), i = ms.indexOf(ui.mes) + 1;
+    return `<button class="pp-row" data-comp="${esc(c.id)}"><b>${esc(c.nombre)}</b><small>${ms.length > 1 ? `Pago ${i} de ${ms.length}` : '1 pago'}</small><em class="comp">${dinero(pagoDe(c, ui.mes))}</em></button>`; };
   /* el mes pasado, si ya cerró */
   const ant = delMes(s, mover(ui.mes, -1)).filter(p => p.tipo === 'gasto');
   let nota = '';
@@ -81,8 +121,10 @@ function plan(s, ps) {
     nota = `<p class="note pp-ant">${cap(MESES[Number(mover(ui.mes, -1).split('-')[1]) - 1])} cerró ${Math.abs(d) < 1 ? 'justo en lo planeado' : `con ${dinero(Math.abs(d))} ${d > 0 ? 'sobre' : 'bajo'} lo planeado`}.</p>`;
   }
   const resumen = `<div class="pp-res st" style="--i:2">
+      ${tr ? `<div class="pp-trae${tr.v < 0 ? ' neg' : ''}"><span>${tr.txt}</span><b>${dinero(tr.v)}</b></div>` : ''}
       <span class="h">${libre >= 0 ? 'Te queda libre' : 'Te faltan'}</span>
-      <p class="pp-big${libre < 0 ? ' neg' : ''}">${dinero(Math.abs(libre))} <small>de ${dinero(tIng)}</small></p>
+      <p class="pp-big${libre < 0 ? ' neg' : ''}">${dinero(Math.abs(libre))} <small>de ${dinero(tIng + Math.max(0, tr ? tr.v : 0))}</small></p>
+      ${formula}
       ${grupos.length ? `<div class="pp-reparto" aria-hidden="true">${reparto}</div><div class="pp-ley">${leyenda}</div>` : ''}
       <div class="pp-3"><div class="card"><b>${dinero(tIng)}</b><span>ingresos</span></div><div class="card"><b>${dinero(exactos)}</b><span>exactos</span></div><div class="card"><b>${dinero(tGas - exactos)}</b><span>estimados</span></div></div>
       ${nota}
@@ -90,6 +132,7 @@ function plan(s, ps) {
   const listas = `<div class="pp-listas st" style="--i:3">
       <section class="sec"><span class="h">Ingresos</span>
         ${ing.length ? `<div class="card pp-lista">${ing.map(p => fila(s, p)).join('')}</div>` : '<p class="note">Sin ingresos. Agrégalos con el círculo.</p>'}</section>
+      ${coms.length ? `<section class="sec"><span class="h">Compromisos</span><div class="card pp-lista">${coms.map(filaCom).join('')}</div></section>` : ''}
       <section class="sec"><span class="h">Gastos</span>
         ${grupos.length ? `<div class="card pp-lista">${grupos.map(g => `<div class="pp-cat"><span><i style="background:${g.c.color}"></i>${esc(g.c.l)}</span><em>${dinero(g.t)}</em></div>${g.ps.map(p => fila(s, p)).join('')}`).join('')}</div>` : '<p class="note">Sin gastos todavía.</p>'}</section>
     </div>`;
@@ -118,6 +161,7 @@ function cierre(s, ps) {
       <div class="l"><span>Tenías al empezar</span><label class="pp-in"><input inputmode="decimal" data-mes="inicial" value="${m.inicial !== undefined && m.inicial !== '' ? sinSigno(num(m.inicial)) : ''}" placeholder="—" aria-label="Lo que tenías al empezar el mes" autocomplete="off"></label></div>
       <div class="l"><span>+ Ingresos reales</span><b data-t="ing"></b></div>
       <div class="l"><span>− Gastos reales</span><b data-t="gas"></b></div>
+      ${comDe(s, ui.mes).length ? '<div class="l"><span>− Compromisos</span><b data-t="com"></b></div>' : ''}
       <div class="l t"><span>Deberías tener</span><b data-t="deberias"></b></div>
       <div class="l"><span>Tienes en tus cuentas</span><label class="pp-in"><input inputmode="decimal" data-mes="final" value="${m.final !== undefined && m.final !== '' ? sinSigno(num(m.final)) : ''}" placeholder="—" aria-label="Lo que tienes en tus cuentas" autocomplete="off"></label></div>
       <div class="pp-estado" data-t="estado"></div>
@@ -133,7 +177,9 @@ function cuadrar(view, s) {
   const ing = ps.filter(p => p.tipo === 'ingreso').reduce((t, p) => t + val(p), 0);
   const gas = ps.filter(p => p.tipo === 'gasto').reduce((t, p) => t + val(p), 0);
   const ini = view.querySelector('[data-mes="inicial"]').value.trim(), fin = view.querySelector('[data-mes="final"]').value.trim();
-  const deb = num(ini) + ing - gas;
+  const com = comDe(s, ui.mes).reduce((t, c) => t + pagoDe(c, ui.mes), 0);
+  const deb = num(ini) + ing - gas - com;
+  if (caja.querySelector('[data-t="com"]')) caja.querySelector('[data-t="com"]').textContent = dinero(com);
   caja.querySelector('[data-t="ing"]').textContent = dinero(ing);
   caja.querySelector('[data-t="gas"]').textContent = dinero(gas);
   caja.querySelector('[data-t="deberias"]').textContent = ini === '' ? '—' : dinero(deb);
@@ -236,14 +282,10 @@ const pagoEn = (c, k) => num((c.pagos || {})[k]);
 const mesCorto = k => { const [y, m] = k.split('-').map(Number); return cap(MESES[m - 1].slice(0, 3)) + (m === 1 && y !== new Date().getFullYear() ? ' ' + y : ''); };   // el año solo en enero
 function caja(s) {
   const hoyN = cajaHoy(s), filas = [];
-  let saldo = hoyN || 0;
-  for (let i = 1; i < ui.cajaDesde + 6; i++) {
-    const k = mover(hoyMes(), i), ps = delMes(s, k);
-    const ing = ps.filter(p => p.tipo === 'ingreso').reduce((t, p) => t + num(p.monto), 0);
-    const gas = ps.filter(p => p.tipo === 'gasto').reduce((t, p) => t + num(p.monto), 0);
-    const com = s.compromisos.reduce((t, c) => t + pagoEn(c, k), 0);
-    const ini = saldo, fin = ini + ing - gas - com; saldo = fin;
-    if (i >= ui.cajaDesde) filas.push({ k, plan: ps.length > 0, ing, gas, com, ini, fin, ant: delMes(s, mover(k, -1)).length > 0 });
+  for (let i = ui.cajaDesde; i < ui.cajaDesde + 6; i++) {
+    const k = mover(hoyMes(), i), ps = delMes(s, k), t = totMes(s, k, false), tr = traes(s, k);
+    const ini = tr ? tr.v : 0, fin = ini + t.ing - t.gas - t.com;   // mismo cálculo que "Te queda libre" del Plan
+    filas.push({ k, plan: ps.length > 0, ing: t.ing, gas: t.gas, com: t.com, ini, fin, ant: delMes(s, mover(k, -1)).length > 0 });
   }
   const tope = Math.max(1, ...filas.map(f => Math.abs(f.fin)));
   const lista = filas.map(f => `<div class="cj-m${f.fin < 0 ? ' neg' : ''}${f.plan ? '' : ' sin'}">

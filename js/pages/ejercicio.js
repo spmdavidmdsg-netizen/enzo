@@ -34,34 +34,82 @@ const ultima = (s, id) => s.sesiones.filter(x => x.ejercicioId === id).sort((a, 
 export const enCurso = () => act ? act.rid : null;
 export function continuar(ctx) { ctxG = ctx; if (act) abrirJugador(); }
 
-/* ---------- sección Ejercicio del Resumen del mes ---------- */
-export function resumenMes(sesiones, y, m) {
+/* ---------- sección Ejercicio del Resumen del mes ----------
+   Responde tres preguntas: ¿cumplí lo planeado? (actividades de tipo Ejercicio de tu rutina semanal contra las hechas),
+   ¿soy constante? (el mes en cuadros azules, como el Contribution graph) y ¿estoy progresando? (tendencia por ejercicio). */
+const pct2nivel = p => p >= 1 ? 4 : p >= .75 ? 3 : p >= .5 ? 2 : 1;
+function linea(vals) {
+  const w = 92, h = 26, mn = Math.min(...vals), mx = Math.max(...vals), r = mx - mn || 1;
+  const pts = vals.map((v, i) => `${(2 + i * (w - 4) / Math.max(1, vals.length - 1)).toFixed(1)},${(h - 3 - (v - mn) / r * (h - 6)).toFixed(1)}`).join(' ');
+  return `<svg class="ex-linea" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}"/></svg>`;
+}
+export function resumenMes(s, y, m) {
+  const h = hoy(), hIso = iso(h), n = new Date(y, m + 1, 0).getDate();
   const pre = `${y}-${String(m + 1).padStart(2, '0')}`;
-  const mes = sesiones.filter(x => String(x.fecha).startsWith(pre)).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  if (!mes.length) return '<p class="note">Sin sesiones de ejercicio este mes. Se llenan al terminar una rutina desde tu día.</p>';
-  const min = Math.round(mes.reduce((t, x) => t + (Number(x.datos?.dur) || 0), 0) / 60);
-  const reps = mes.reduce((t, x) => t + (Number(x.datos?.reps) || 0), 0);
-  const tiempo = min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}` : `${min} min`;
-  const corta = f => { const d = new Date(f + 'T00:00:00'); return `${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}`; };
-  /* Cada rutina: cuántas veces y la última */
-  const porRutina = {};
-  mes.forEach(x => { (porRutina[x.ejercicioId] = porRutina[x.ejercicioId] || []).push(x); });
-  const filas = Object.entries(porRutina).map(([id, xs]) => `<div><span>${esc(rutina(id)?.nombre || xs[0].datos?.nombre || id)}</span><em>${xs.length} ${xs.length === 1 ? 'vez' : 'veces'} · última ${corta(xs[xs.length - 1].fecha)}</em></div>`).join('');
-  /* Cargas: el peso más alto de cada ejercicio con mancuernas, al inicio y al final del mes */
-  const pesos = {};
-  mes.forEach(x => (x.datos?.log || []).forEach(l => {
-    if (!l.hecho || !Number(l.kg)) return;
-    const r = rutina(x.ejercicioId), e = r && r.bloques.flatMap(b => b.ejercicios).find(q => q.id === l.id);
-    const k = e ? e.n : l.id, p = (pesos[k] = pesos[k] || { primero: null, ultimo: null, fecha: null });
-    if (p.fecha !== x.fecha) { if (p.primero == null) p.primero = Number(l.kg); p.fecha = x.fecha; p.ultimo = Number(l.kg); }
-    else p.ultimo = Math.max(p.ultimo, Number(l.kg));
-  }));
-  const cargas = Object.entries(pesos).map(([n, p]) => {
-    const d = p.ultimo - p.primero;
-    return `<div><span>${esc(n)}</span><em>${p.ultimo} kg${d ? ` · ${d > 0 ? '+' : ''}${d} kg en el mes` : ''}</em></div>`;
+  const sesMes = s.sesiones.filter(x => String(x.fecha).startsWith(pre));
+  const ejDe = d => s.actividades.filter(a => a.dia === DIAS_SEMANA[d.getDay()] && a.tipo === 'ejercicio');
+  const hechoEn = (f, a) => s.registros.some(r => r.fecha === f && r.actividadId === a.id && r.hecho);
+  /* Cumplimiento y cuadros del mes */
+  let plan = 0, hechos = 0, celdas = '';
+  const semanas = [];   // [{plan, hechos}] de lunes a domingo
+  const off = (new Date(y, m, 1).getDay() + 6) % 7;
+  celdas += '<i class="ex-c fuera"></i>'.repeat(off);
+  for (let i = 1; i <= n; i++) {
+    const d = new Date(y, m, i), f = iso(d), w = Math.floor((off + i - 1) / 7);
+    semanas[w] = semanas[w] || { plan: 0, hechos: 0 };
+    if (f > hIso) { celdas += `<i class="ex-c fut" title="${i}"></i>`; continue; }
+    const acts = ejDe(d), hechas = acts.filter(a => hechoEn(f, a)).length, ses = sesMes.filter(x => x.fecha === f);
+    plan += acts.length; hechos += Math.min(hechas, acts.length);
+    semanas[w].plan += acts.length; semanas[w].hechos += Math.min(hechas, acts.length);
+    let cls = '';
+    if (ses.length) {
+      const total = ses.reduce((t, x) => t + (x.datos?.log?.length || 1), 0), ok = ses.reduce((t, x) => t + (Number(x.datos?.hechos) || 0), 0);
+      cls = 'b' + pct2nivel(total ? ok / total : 1);
+    } else if (hechas) cls = 'b3';
+    else if (acts.length) cls = 'plan';
+    const txt = `${i} ${MESES[m].slice(0, 3)}: ${ses.length ? ses.map(x => rutina(x.ejercicioId)?.nombre || 'sesión').join(', ') : hechas ? 'hecho' : acts.length ? 'tocaba entrenar' : 'descanso'}`;
+    celdas += `<i class="ex-c ${cls}" title="${esc(txt)}"></i>`;
+  }
+  const pctTotal = plan ? Math.round(hechos / plan * 100) : 0;
+  const barras = !plan ? '' : semanas.filter(x => x).map((x, i) => `<div class="ex-sem"><b>${x.plan ? `${x.hechos}/${x.plan}` : '—'}</b><div class="ex-sb"><i style="height:${x.plan ? Math.round(x.hechos / x.plan * 100) : 0}%"></i></div><small>sem ${i + 1}</small></div>`).join('');
+  const cumple = plan
+    ? `<div class="ex-cumple"><b>${hechos} de ${plan}</b><span>entrenamientos de tu rutina</span></div>
+       <div class="p-avance"><div class="p-barra"><i style="width:${pctTotal}%"></i></div><span>${pctTotal} %</span></div>`
+    : '<p class="note">Tu rutina no tiene actividades de tipo Ejercicio este mes. Agrégalas en Editar rutina para medir tu cumplimiento.</p>';
+  /* Progreso: últimas 6 sesiones de cada ejercicio con registro (de todos los meses) */
+  const series = {};
+  s.sesiones.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || String(a.datos?.fin || '').localeCompare(String(b.datos?.fin || ''))).forEach(x => {
+    const r = rutina(x.ejercicioId); if (!r) return;
+    const por = {};
+    (x.datos?.log || []).forEach(l => {
+      if (!l.hecho) return;
+      const e = r.bloques.flatMap(b => b.ejercicios).find(q => q.id === l.id); if (!e || !e.reg) return;
+      const k = e.n, v = e.reg === 'carga' ? Number(l.kg) || 0 : Number(l.reps) || 0;
+      if (e.reg === 'carga') { if (v) por[k] = { t: 'kg', v: Math.max(por[k]?.v || 0, v) }; }
+      else por[k] = { t: 'reps', v: (por[k]?.v || 0) + v };
+    });
+    Object.entries(por).forEach(([k, o]) => { (series[k] = series[k] || { t: o.t, vals: [] }).vals.push(o.v); });
+  });
+  const prog = Object.entries(series).filter(([, o]) => o.vals.length >= 2).map(([k, o]) => {
+    const vals = o.vals.slice(-6), d = vals[vals.length - 1] - vals[0];
+    return `<div class="ex-r"><span>${esc(k)}</span>${linea(vals)}<em>${vals[vals.length - 1]} ${o.t}${d ? `<small class="${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '+' : ''}${d} ${o.t === 'kg' ? 'kg' : ''}</small>` : ''}</em></div>`;
   }).join('');
-  return `<div class="ej-stats"><div class="card"><b>${mes.length}</b><span>${mes.length === 1 ? 'sesión' : 'sesiones'}</span></div><div class="card"><b>${tiempo}</b><span>entrenando</span></div><div class="card"><b>${reps}</b><span>repeticiones</span></div></div>
-    <div class="card ej-cargas">${filas}</div>${cargas ? `<div class="card ej-cargas"><span class="h">Cargas</span>${cargas}</div>` : ''}`;
+  /* Números del mes y contra el mes anterior */
+  const ant = new Date(y, m - 1, 1), preAnt = `${ant.getFullYear()}-${String(ant.getMonth() + 1).padStart(2, '0')}`;
+  const nAnt = s.sesiones.filter(x => String(x.fecha).startsWith(preAnt)).length;
+  const min = Math.round(sesMes.reduce((t, x) => t + (Number(x.datos?.dur) || 0), 0) / 60);
+  const reps = sesMes.reduce((t, x) => t + (Number(x.datos?.reps) || 0), 0);
+  const tiempo = min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}` : `${min} min`;
+  const dif = sesMes.length - nAnt;
+  return `<div class="ex">
+    <div class="card ex-card">${cumple}
+      <div class="ex-mes">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(d => `<span>${d}</span>`).join('')}${celdas}</div>
+      <div class="ex-escala" aria-hidden="true"><span>Menos</span><i class="ex-c"></i><i class="ex-c b1"></i><i class="ex-c b2"></i><i class="ex-c b3"></i><i class="ex-c b4"></i><span>Más</span><i class="ex-c plan"></i><span>Tocaba</span></div>
+    </div>
+    ${barras ? `<div class="card ex-card"><span class="h">Por semana</span><div class="ex-semanas">${barras}</div></div>` : ''}
+    <div class="card ex-card ex-prog"><span class="h">Progreso · últimas 6 sesiones</span>${prog || '<p class="note" style="margin-top:6px">Aparece cuando tengas al menos dos sesiones de una misma rutina con pesos o repeticiones.</p>'}</div>
+    <div class="ex-3"><div class="card"><b>${tiempo}</b><span>entrenando</span></div><div class="card"><b>${reps.toLocaleString('es-MX')}</b><span>repeticiones</span></div><div class="card"><b>${dif > 0 ? '+' : ''}${dif}</b><span>sesiones vs ${MESES[ant.getMonth()]}</span></div></div>
+  </div>`;
 }
 
 /* ---------- reproductor ---------- */

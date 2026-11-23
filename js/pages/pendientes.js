@@ -79,6 +79,9 @@ export function render({ store }) {
   const s = store.state, q = quick(s), px = proximas(s);
   if (ui.hechas) return `<div class="h-vista">${vistaHechas(s)}</div>`;
   const ult = hechas(s).slice(0, 5);
+  /* Sin nada para hoy: la página se vacía y solo queda el ensō (Próximas y Hechas siguen en el buscador) */
+  if (!q.length) return `<h1 class="st">${fechaLarga(hoy())}</h1>
+    <div class="listo st" style="--i:1"><svg class="listo-enso" viewBox="0 0 120 120" aria-hidden="true"><path d="M96 34A44 44 0 1 0 104 64"/></svg><p>Todo listo por hoy</p></div>`;
   return `<h1 class="st">${fechaLarga(hoy())}</h1>
     <div class="home">
       <section class="sec st" style="--i:1">

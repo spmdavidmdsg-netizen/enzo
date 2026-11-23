@@ -433,5 +433,5 @@ function resumen({ store }) {
       <div class="escala" aria-hidden="true"><span>Menos</span><i class="cg l0"></i><i class="cg l1"></i><i class="cg l2"></i><i class="cg l3"></i><i class="cg l4"></i><span>Más</span><i class="cg l2 crit"></i><span>Línea Crítica</span></div></section>
     <section class="sec st" style="--i:3"><span class="h">Calendario</span><div class="cal">${cal}</div></section>
     <section class="sec st" style="--i:4"><span class="h">Heatmap por tipo</span><div class="heatwrap"><div class="heat" style="--n:${n}">${heat}</div></div>${usados.length ? '' : '<p class="note" style="margin-top:8px">Se llena cuando tu rutina tenga actividades y las marques como hechas.</p>'}</section>
-    <section class="sec st" style="--i:5"><span class="h">Ejercicio</span>${ejercicio.resumenMes(s.sesiones, y, m)}</section>`;
+    <section class="sec st" style="--i:5"><span class="h">Ejercicio</span>${ejercicio.resumenMes(s, y, m)}</section>`;
 }

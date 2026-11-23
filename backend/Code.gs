@@ -17,14 +17,16 @@ var ENTIDADES = {
   notas:       { hoja: 'Notas',       cols: ['id', 'titulo', 'cuerpo', 'proyectoId', 'creado', 'actualizado'] },
   partidas:    { hoja: 'Presupuesto', cols: ['id', 'mes', 'tipo', 'nombre', 'monto', 'modo', 'categoria', 'repetir', 'real', 'origen', 'orden', 'actualizado'] },
   meses:       { hoja: 'Meses',       cols: ['id', 'inicial', 'final', 'actualizado'] },
+  compromisos: { hoja: 'Compromisos', cols: ['id', 'nombre', 'total', 'desde', 'hasta', 'pagos', 'actualizado'] },
+  proyecciones:{ hoja: 'Proyecciones',cols: ['id', 'nombre', 'tipo', 'saldo', 'aporte', 'meta', 'tasa', 'actualizado'] },
   followups:   { hoja: 'FollowUps',   cols: ['id', 'pendienteId', 'fecha', 'nota', 'hecho', 'completado', 'actualizado'] },
   ejercicios:  { hoja: 'Ejercicios',  cols: ['id', 'nombre', 'datos', 'actualizado'] },
   sesiones:    { hoja: 'Sesiones',    cols: ['id', 'ejercicioId', 'fecha', 'datos', 'actualizado'] },
   config:      { hoja: 'Config',      cols: ['id', 'valor', 'actualizado'] }
 };
-var JSON_COLS = { pasos: [], rep: null, datos: null };
+var JSON_COLS = { pasos: [], rep: null, datos: null, pagos: {} };
 var BOOL_COLS = { core: 1, hecho: 1, importante: 1, repGenerada: 1, repetir: 1 };
-var NUM_COLS  = { dur: 1, tolA: 1, tolD: 1, ida: 1, vuelta: 1, orden: 1, monto: 1, actualizado: 1 };
+var NUM_COLS  = { dur: 1, tolA: 1, tolD: 1, ida: 1, vuelta: 1, orden: 1, monto: 1, total: 1, saldo: 1, aporte: 1, meta: 1, tasa: 1, actualizado: 1 };
 
 /* ------------------------------------------------------------ web app */
 

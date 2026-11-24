@@ -139,20 +139,23 @@ function sugerido(x, v) {
   return { kg: l?.kg ?? 0, reps: x.reps };
 }
 
-function entrarPaso() {
+function entrarPaso(trasDescanso = false) {
   const p = listaPasos()[act.i];
   act.borr = null;
   if (!p) { act.paso = null; return; }
   if (p.t === 'desc') act.paso = { corre: true, hasta: ahora() + p.seg * 1000, restante: p.seg * 1000 };
-  else if (p.e.seg) act.paso = { corre: false, hasta: 0, restante: p.e.seg * 1000 };
+  else if (p.e.seg) {
+    const auto = trasDescanso && p.e.auto;   // p. ej. las planchas arrancan solas al acabar el descanso
+    act.paso = { corre: auto, hasta: auto ? ahora() + p.e.seg * 1000 : 0, restante: p.e.seg * 1000 };
+  }
   else { act.paso = null; if (p.e.reg) act.borr = sugerido(p.e, p.v); }
 }
 const restante = () => !act.paso ? 0 : act.paso.corre ? act.paso.hasta - ahora() : act.paso.restante;
 
-function ir(i) {
+function ir(i, trasDescanso = false) {
   act.i = i;
   if (i >= listaPasos().length) { terminar(); return; }
-  entrarPaso(); guardarAct(); pintar();
+  entrarPaso(trasDescanso); guardarAct(); pintar();
 }
 function registrar(hecho) {
   const p = listaPasos()[act.i]; if (!p || p.t !== 'ej') return;
@@ -204,7 +207,7 @@ function tick() {
   if (t) t.textContent = mmss(Math.ceil(ms / 1000));
   if (act.paso.corre && ms <= 0) {
     if (p.t === 'ej') registrar(true);
-    ir(act.i + 1);
+    ir(act.i + 1, p.t === 'desc');
   }
 }
 
@@ -270,7 +273,7 @@ function clic(e) {
     q.hidden = !abre; b.setAttribute('aria-expanded', abre); return;
   }
   if (b.dataset.ok !== undefined || b.dataset.hecho !== undefined) { registrar(true); ir(act.i + 1); return; }
-  if (b.dataset.saltar !== undefined) { if (p.t === 'ej') registrar(false); ir(act.i + 1); return; }
+  if (b.dataset.saltar !== undefined) { if (p.t === 'ej') registrar(false); ir(act.i + 1, p.t === 'desc'); return; }
   if (b.dataset.ant !== undefined) {
     let j = act.i - 1; while (j >= 0 && ps[j].t !== 'ej') j--;
     if (j >= 0) { delete act.log[j]; ir(j); }

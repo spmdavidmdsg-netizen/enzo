@@ -2,6 +2,7 @@
    Cada rutina tiene bloques: un circuito (vueltas, descanso entre ejercicios y entre vueltas)
    o una serie de corrido. Cada ejercicio va por repeticiones (reps) o por tiempo (seg).
    reg: qué se registra al terminarlo → 'carga' (peso y repeticiones), 'reps' (repeticiones) o nada (solo hecho).
+   auto: el tiempo arranca solo al terminar el descanso previo.
    img: imagen en img/ej/<img>.webp; espejo la voltea para el lado contrario. */
 
 const e = (id, n, m, img, cant, extra = {}) => ({ id, n, m, img, ...(typeof cant === 'number' ? { reps: cant } : { seg: cant.seg }), ...extra });
@@ -27,7 +28,7 @@ export const RUTINAS = [
     bloques: [
       { titulo: 'Abdomen', desc: 30, ejercicios: [
         e('a1', 'Heel touch', 'Oblicuos', 'heel-touch', 26, { que: 'Boca arriba, rodillas dobladas; hombros arriba y tocas un talón y luego el otro.' }),
-        e('a2', 'Crossover crunch', 'Oblicuos', 'crossover-crunch', 26, { que: 'Boca arriba, llevas el codo hacia la rodilla contraria, alternando.' }),
+        e('a2', 'Crossover crunch', 'Oblicuos', 'crossover-crunch', 20, { que: 'Boca arriba, llevas el codo hacia la rodilla contraria, alternando.' }),
         e('a3', 'Mountain climber', 'Abdomen · cardio', 'mountain-climber', 20, { que: 'Plancha alta; llevas una rodilla al pecho y luego la otra, rápido.' }),
         e('a4', 'Side bridges left', 'Oblicuos', 'side-bridges', 12, { espejo: true, que: 'De lado sobre el antebrazo izquierdo; subes y bajas la cadera.' }),
         e('a5', 'Side bridges right', 'Oblicuos', 'side-bridges', 12, { que: 'De lado sobre el antebrazo derecho; subes y bajas la cadera.' }),
@@ -35,13 +36,13 @@ export const RUTINAS = [
         e('a7', 'Bicycle crunches', 'Abdomen · oblicuos', 'bicycle-crunches', 20, { que: 'Piernas arriba; codo a la rodilla contraria mientras estiras la otra pierna.' }),
         e('a8', 'V-up', 'Abdomen', 'v-up', 20, { que: 'Acostado y estirado; subes piernas y torso a la vez formando una V.' }),
         e('a9', 'Heel touch', 'Oblicuos', 'heel-touch', 26, { que: 'Boca arriba, rodillas dobladas; hombros arriba y tocas un talón y luego el otro.' }),
-        e('a10', 'Abdominal crunches', 'Abdomen', 'abdominal-crunches', 26, { que: 'Boca arriba, rodillas dobladas, brazos cruzados; subes los hombros.' }),
-        e('a11', 'Plank', 'Abdomen · core', 'plank', seg(60), { que: 'Sostienes sobre los antebrazos con el cuerpo recto.' }),
-        e('a12', 'Crossover crunch', 'Oblicuos', 'crossover-crunch', 26, { que: 'Boca arriba, llevas el codo hacia la rodilla contraria, alternando.' }),
-        e('a13', 'Leg raises', 'Abdomen bajo', 'leg-raises', 26, { que: 'Boca arriba; subes las piernas rectas a 90° y bajas sin tocar el piso.' }),
+        e('a10', 'Abdominal crunches', 'Abdomen', 'abdominal-crunches', 20, { que: 'Boca arriba, rodillas dobladas, brazos cruzados; subes los hombros.' }),
+        e('a11', 'Plank', 'Abdomen · core', 'plank', seg(60), { auto: true, que: 'Sostienes sobre los antebrazos con el cuerpo recto.' }),
+        e('a12', 'Crossover crunch', 'Oblicuos', 'crossover-crunch', 20, { que: 'Boca arriba, llevas el codo hacia la rodilla contraria, alternando.' }),
+        e('a13', 'Leg raises', 'Abdomen bajo', 'leg-raises', 16, { que: 'Boca arriba; subes las piernas rectas a 90° y bajas sin tocar el piso.' }),
         e('a14', 'Bicycle crunches', 'Abdomen · oblicuos', 'bicycle-crunches', 20, { que: 'Piernas arriba; codo a la rodilla contraria mientras estiras la otra pierna.' }),
-        e('a15', 'Side plank right', 'Oblicuos', 'side-plank', seg(50), { que: 'Sostienes de lado sobre el antebrazo derecho.' }),
-        e('a16', 'Side plank left', 'Oblicuos', 'side-plank', seg(50), { espejo: true, que: 'Sostienes de lado sobre el antebrazo izquierdo.' }),
+        e('a15', 'Side plank right', 'Oblicuos', 'side-plank', seg(50), { auto: true, que: 'Sostienes de lado sobre el antebrazo derecho.' }),
+        e('a16', 'Side plank left', 'Oblicuos', 'side-plank', seg(50), { auto: true, espejo: true, que: 'Sostienes de lado sobre el antebrazo izquierdo.' }),
         e('a17', 'Cobra stretch', 'Estiramiento', 'cobra-stretch', seg(30), { que: 'Boca abajo, empujas con las manos y levantas el pecho; la cadera se queda en el piso.' }),
         e('a18', 'Spine lumbar twist stretch left', 'Estiramiento', 'lumbar-twist', seg(30), { espejo: true, que: 'Boca arriba con los brazos en T; una rodilla cruza al otro lado.' }),
         e('a19', 'Spine lumbar twist stretch right', 'Estiramiento', 'lumbar-twist', seg(30), { que: 'Igual, hacia el otro lado.' })

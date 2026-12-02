@@ -287,8 +287,18 @@ export function montar(view, ctx) {
       const a = ctx.store.buscar('actividades', go.dataset.ejGo); if (!a) return;
       const curso = ejercicio.enCurso();
       if (curso && (!a.ejercicioId || curso === a.ejercicioId)) { ejercicio.continuar(ctx); return; }
-      if (rutinaEj(a.ejercicioId)) { ejercicio.empezar(ctx, a.ejercicioId); return; }
-      desplegable(go, RUTINAS.map(r => ({ v: r.id, html: esc(r.nombre) })), id => ejercicio.empezar(ctx, id));
+      /* Elige una rutina (la ligada primero) o márcala como hecha sin rutina, para tener flexibilidad. */
+      const ligada = rutinaEj(a.ejercicioId);
+      const rid = ui.fecha + '|' + a.id, hecha = !!ctx.store.buscar('registros', rid)?.hecho;
+      const rutinas = ligada ? [ligada, ...RUTINAS.filter(r => r.id !== ligada.id)] : RUTINAS;
+      desplegable(go, [
+        ...rutinas.map(r => ({ v: r.id, html: `Empezar ${esc(r.nombre.replace(/^Rutina /, 'rutina '))}` })),
+        { v: '__hecha', sep: true, html: hecha ? 'Marcar como no hecha' : 'Marcar como hecha<small>sin seguir una rutina</small>' }
+      ], v => {
+        if (v !== '__hecha') { ejercicio.empezar(ctx, v); return; }
+        ctx.store.guardar('registros', { id: rid, fecha: ui.fecha, actividadId: a.id, nombre: a.nombre, tipo: a.tipo, core: !!a.core, hecho: !hecha });
+        ctx.render();
+      });
       return;
     }
     if (e.target.closest('[data-volver]')) { ui.editando = false; ctx.render(); window.scrollTo(0, 0); return; }
